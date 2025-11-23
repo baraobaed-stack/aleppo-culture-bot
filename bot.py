@@ -1,3 +1,6 @@
+import os
+import json
+
 import telebot
 from telebot import types
 import gspread
@@ -5,37 +8,61 @@ from google.oauth2.service_account import Credentials
 from datetime import datetime, timedelta
 
 # ========= إعداد المتغيرات =========
+# نقرأ من متغيّرات البيئة أولاً (للعمل على Railway)
+# وإذا لم توجد، نستعمل القيم المكتوبة (للعمل على اللابتوب)
 
-BOT_TOKEN = "8486394309:AAH0aeu_DKm5_QOMa5AhjzlOCezbElvyVgQ"
+BOT_TOKEN = os.environ.get(
+    "BOT_TOKEN",
+    "8486394309:AAH0aeu_DKm5_QOMa5AhjzlOCezbElvyVgQ"
+)
+
+SPREADSHEET_ID = os.environ.get(
+    "SPREADSHEET_ID",
+    "10BaF30mrXTj18d5YDnQKnOQanymbpVznqt0Ee5U2V6U"
+)
+
+# هذا اسم ملف الخدمة عند العمل محلياً فقط
 SERVICE_ACCOUNT_FILE = "service_account.json"
-SPREADSHEET_ID = "10BaF30mrXTj18d5YDnQKnOQanymbpVznqt0Ee5U2V6U"
 
 SCOPES = ["https://www.googleapis.com/auth/spreadsheets.readonly"]
 
 bot = telebot.TeleBot(BOT_TOKEN, parse_mode="HTML")
 
 # ========= إعداد أوقات العمل =========
-# اعتبارًا أن السيرفر/الجهاز يستخدم توقيتك المحلي
-# ساعات العمل: من 9 صباحًا حتى 1 بعد منتصف الليل (الساعة 01:00)
+# من 9 صباحاً حتى 1 بعد منتصف الليل
+
 START_HOUR = 9   # 09:00
 END_HOUR = 1     # 01:00 (اليوم التالي)
 
 def within_working_hours():
     now = datetime.now()
     hour = now.hour
-
-    # الفترة من 9 صباحًا إلى 1 صباحًا:
-    # أي من 09:00 حتى 23:59 ثم من 00:00 حتى 00:59
+    # الفترة من 9 صباحاً حتى 1 صباحاً:
+    # من 09:00 إلى 23:59 ثم من 00:00 إلى 00:59
     if (hour >= START_HOUR) or (hour < END_HOUR):
         return True
     return False
 
+# ========= الحصول على Credentials =========
+
+def get_credentials():
+    """
+    إذا كنا على Railway نقرأ JSON من متغيّر البيئة SERVICE_ACCOUNT_JSON
+    وإذا كنا محلياً نقرأ من الملف service_account.json
+    """
+    sa_json = os.environ.get("SERVICE_ACCOUNT_JSON")
+    if sa_json:
+        info = json.loads(sa_json)
+        return Credentials.from_service_account_info(info, scopes=SCOPES)
+    else:
+        return Credentials.from_service_account_file(
+            SERVICE_ACCOUNT_FILE, scopes=SCOPES
+        )
+
 # ========= الاتصال بجوجل شيت =========
 
 def get_sheet():
-    creds = Credentials.from_service_account_file(
-        SERVICE_ACCOUNT_FILE, scopes=SCOPES
-    )
+    creds = get_credentials()
     client = gspread.authorize(creds)
     sheet = client.open_by_key(SPREADSHEET_ID).sheet1
     return sheet
